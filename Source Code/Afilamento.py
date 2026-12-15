@@ -1,10 +1,5 @@
 from Constantes import *
-import Teste_de_falha
-
-from Configuration import Falha, Plotting
-import Plotting_Lib
-
-import Debug
+import numpy as np
 
 #Dimensoes da cauda na raiz e na ponta
 
@@ -14,6 +9,7 @@ h_raiz = 0.9
 h_ponta = 0.9*(1-0.5)
 
 def F_Afilamento(Propriadades_Seccao, Momentos, Forcas, Laminado_3, Seccao):
+    #Vetorizado: as propriadades, forcas e momentos podem ser arrays com uma entrada por seccao
 
     I_xx, I_yy, Ixy = Propriadades_Seccao.Segundo_Momentos_De_Area
     Ex_1,Ex_2,Ex_3 = Propriadades_Seccao.Elasticidades
@@ -64,15 +60,14 @@ def F_Afilamento(Propriadades_Seccao, Momentos, Forcas, Laminado_3, Seccao):
     Tensao_Direta_3 = Ex_3 * (Constante_A_Direta*X3 + Constante_B_Direta*Y3)
     Tensao_Direta_4 = Ex_3 * (Constante_A_Direta*X4 + Constante_B_Direta*Y4)
     
-    X = (X1, X2, X3, X4)
-    Y = (Y1, Y2, Y3, Y4)
-    Tensao = (Tensao_Direta_1, Tensao_Direta_2, Tensao_Direta_3, Tensao_Direta_4)
-    if Falha and A3 != 0:
-        for i in range(4):
-            Falha_Return = Teste_de_falha.Tensoes_Eixos_Camada(Tensao[i], 0, 0, Laminado_3)
-            if Plotting: Plotting_Lib.Adicionar_Coor(X[i], Y[i], Seccao)
-            if not Debug.DEBUG and Falha_Return: 
-                return None, Falha_Return
+    #Arrays (Seccoes, 4 tensores)
+    X = np.atleast_2d(np.array((X1, X2, X3, X4)).T)
+    Y = np.atleast_2d(np.array((Y1, Y2, Y3, Y4)).T)
+    Tensao = np.atleast_2d(np.array((Tensao_Direta_1, Tensao_Direta_2, Tensao_Direta_3, Tensao_Direta_4)).T)
+    #Sem tensores nao ha nada a testar
+    if A3 == 0:
+        X, Y, Tensao = X[:, :0], Y[:, :0], Tensao[:, :0]
+    Tensoes_3 = (Tensao, np.zeros_like(Tensao), X, Y)
         
     #Forcas de tracao/compressao
     
@@ -103,4 +98,4 @@ def F_Afilamento(Propriadades_Seccao, Momentos, Forcas, Laminado_3, Seccao):
 
     Sw = (Sx_w,Sy_w)
     
-    return (Sw, Px, Py), None
+    return (Sw, Px, Py), Tensoes_3

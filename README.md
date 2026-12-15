@@ -1,8 +1,29 @@
 
 # Fuselage Composite Structural Analysis and Optimization
 
-This project is a Composite Structural analysis of a fixed geometry aircraft tale using partial structural idealization. It's a university project from Aerospace Structures, usually made in Excel but extended in functionality and precision with a Python implementation. To mimic the Excel Solver capabilities, parametric and evolutionary algorithms are implemented from ground up for Composite Optimization.
+This project is a composite structural analysis of a fixed-geometry aircraft tail cone using partial structural idealization. It is a university project from Aerospace Structures II, originally done in Excel and extended in functionality and precision with a Python implementation, including parametric, evolutionary, genetic (`pymoo`), and decomposed lamination-parameter optimization algorithms.
 
+
+## Python environment
+
+Use Python 3.12 or 3.13. From the repository directory, create and activate a virtual environment, then install the dependencies:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+On Windows, activate with `.venv\Scripts\activate` instead. The local `.venv` directory is ignored by Git.
+
+Run the analysis or optimizers from the source directory:
+
+```bash
+cd "Source Code"
+python Main.py
+python Otimizacao_Decomposta.py
+python Otimizacao.py
+```
 
 ## Autores
 - [Alexandre Oliveira](https://www.github.com/AlexFwfwfw1)
@@ -11,14 +32,15 @@ This project is a Composite Structural analysis of a fixed geometry aircraft tal
 
 ## Description
 The engine can:
-- Calculate the equivalent charecteristics of composite materials compostition for a set of materials and angles.
-- Calculate section inertial and elastic paremeters and characteristics.
-- Using Structural Idealization methods and fault criterea to analyse fault points and safety factors.
-- Calculate beanding and tortion.
+- Calculate the equivalent properties of composite laminates for a set of materials and ply orientations.
+- Calculate section inertial and elastic properties along the tapered tail cone.
+- Analyze direct stresses, shear flows, failure indices (Maximum Stress, Tsai-Hill, and Hoffman), and safety factors using partial structural idealization.
+- Calculate bending deflection, bending slope, and tip torsion.
 
-The optimization algorithims implemented are:
-- Parametric Study (Impratical due to a large number of degrees of freedom)
-- Evolutionary Study (Pratical and activly used)
+The optimization algorithms implemented are:
+- Decomposed optimization (`Otimizacao_Decomposta.py`): enumerates skin ply counts by objective value, applies lamination-parameter stiffness relaxation (`SLSQP`), searches continuous balanced angles (`Nelder-Mead`), and bisects longeron area.
+- Mixed-variable genetic algorithm (`Otimizacao.py`): continuous or discrete balanced ply angles with `pymoo`.
+- Legacy parametric and custom evolutionary studies (`Estudo_Parametrico.py`, `Estudo_Parametrico_Espessura.py`, `Altoritmo_(R)Evolucionario.py`).
 
 
 The theory is described from the book:

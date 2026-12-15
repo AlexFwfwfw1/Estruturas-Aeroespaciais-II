@@ -1,17 +1,36 @@
+import os
 import Main
+import Debug
 import Condicoes_Iniciais
 import numpy as np
 import Massa_E_Custo
 
 from multiprocessing import Pool, cpu_count, shared_memory
-from alive_progress import alive_bar 
+from alive_progress import alive_bar
 from timeit import default_timer as timer
 
+Main.Plotting = False
+Debug.DEBUG = False
 
-if __name__ == "__main__":
-    Simulation_Number = np.zeros((2))
-    shm = shared_memory.SharedMemory(create=True, size=Simulation_Number.nbytes, name="wnsm_4a7a9acf")
-Simulation_Name = "wnsm_4a7a9acf"
+Simulation_Name = None
+_WORKER_SHM = None
+
+
+def _init_worker(shm_name):
+    global Simulation_Name, _WORKER_SHM
+    Main.Plotting = False
+    Debug.DEBUG = False
+    Simulation_Name = shm_name
+    _WORKER_SHM = shared_memory.SharedMemory(name=shm_name)
+
+
+def _obter_contadores():
+    if _WORKER_SHM is not None:
+        return np.ndarray((2,), dtype=np.int64, buffer=_WORKER_SHM.buf), None
+    if Simulation_Name is None:
+        return np.zeros((2,), dtype=np.int64), None
+    shm = shared_memory.SharedMemory(name=Simulation_Name)
+    return np.ndarray((2,), dtype=np.int64, buffer=shm.buf), shm
 
 Espessura_Multipler = 0.05e-3
 
@@ -65,67 +84,74 @@ Threshhold = 0.5
 Text_ = "Resulst_Evol_"
 
 def Analise_Estagnacao(Estagnacao, Entrada, N, Slowness_Factor):
-    Estagnacao.insert(0,Entrada)
-    # print(Estagnacao)
+    Estagnacao.insert(0, Entrada)
     if len(Estagnacao) > Estagnacao_Max*Slowness_Factor:
         Estagnacao.pop(-1)
-        Estagnacao = np.array(Estagnacao)
-        if np.all(Estagnacao == Estagnacao[0]):
-            
-            existing_shm = shared_memory.SharedMemory(name=Simulation_Name)
-            Simulation_Instance = np.ndarray((2,), dtype=np.int64, buffer=existing_shm.buf)
-            
-            
-            print("Estagnacao atingida. Parando Simulacao Evolucionaria.")
-            print(f"Um total de {Simulation_Instance[0]} Simulacoes Calculadas.\nUm Um total de {Simulation_Instance[1]} Pre-Simulacoes Calculadas.")
+        Estagnacao_Arr = np.asarray(Estagnacao)
+        if np.all(Estagnacao_Arr == Estagnacao_Arr[0]):
+            Simulation_Instance, shm_tmp = _obter_contadores()
+            try:
+                print("Estagnacao atingida. Parando Simulacao Evolucionaria.")
+                print(f"Um total de {Simulation_Instance[0]} Simulacoes Calculadas.\nUm total de {Simulation_Instance[1]} Pre-Simulacoes Calculadas.")
+            finally:
+                if shm_tmp is not None:
+                    shm_tmp.close()
             return True, 1
-        
-    Counter = (Estagnacao == Estagnacao[0])
-    if np.all(Counter[:Estagnacao_Atingida]):
+
+    Estagnacao_Arr = np.asarray(Estagnacao)
+    Counter = (Estagnacao_Arr == Estagnacao_Arr[0])
+    if len(Counter) >= Estagnacao_Atingida and np.all(Counter[:Estagnacao_Atingida]):
         N -= 1
-        if N <= 0: N = 1
+        if N <= 0:
+            N = 1
         return False, N
-            
+
     return False, N
 
 def Print_Results(First_Place, Generation, Text, N):
-    existing_shm = shared_memory.SharedMemory(name=Simulation_Name)
-    Simulation_Instance = np.ndarray((2,), dtype=np.int64, buffer=existing_shm.buf)
-    Simulation_Instance
-    
-    Laminado1, Laminado2, Laminado3 = np.split(2*First_Place[0], [Condicoes_Iniciais.Formato_1[0], Condicoes_Iniciais.Formato_1[0]*2])
-    print(f"Generation: {Generation}\nBest Case Yet: ")
-    print(Laminado1)
-    print(Laminado2)
-    print(Laminado3)
-    print(f"Espessura: {round(First_Place[1]*Espessura_Multipler, 7)}, F: {First_Place[2]}, N: {N},  Analysis N: {Simulation_Instance[0]},  Min_Anal N: {Simulation_Instance[1]}")  
-    
-    with open(Text, "a") as Output_File:
+    Simulation_Instance, shm_tmp = _obter_contadores()
+    try:
+        Laminado1, Laminado2, Laminado3 = np.split(2*First_Place[0], [Condicoes_Iniciais.Formato_1[0], Condicoes_Iniciais.Formato_1[0]*2])
+        print(f"Generation: {Generation}\nBest Case Yet: ")
+        print(Laminado1)
+        print(Laminado2)
+        print(Laminado3)
+        print(f"Espessura: {round(First_Place[1]*Espessura_Multipler, 7)}, F: {First_Place[2]}, N: {N},  Analysis N: {Simulation_Instance[0]},  Min_Anal N: {Simulation_Instance[1]}")
+    finally:
+        if shm_tmp is not None:
+            shm_tmp.close()
+
+    with open(Text, "a", encoding="utf-8") as Output_File:
         Output_File.write(f"\n\nGeneration: {Generation}\n\n")
         Output_File.write(np.array2string(Laminado1) + "\n\n")
-        Output_File.write(np.array2string(Laminado2)+ "\n\n")
-        Output_File.write(np.array2string(Laminado3)+ "\n")
-        Output_File.write(f"\nEspessura: {round(First_Place[1]*Espessura_Multipler, 7)}, F: {First_Place[2]}")  
-    
-    
+        Output_File.write(np.array2string(Laminado2) + "\n\n")
+        Output_File.write(np.array2string(Laminado3) + "\n")
+        Output_File.write(f"\nEspessura: {round(First_Place[1]*Espessura_Multipler, 7)}, F: {First_Place[2]}")
+
+
 def Analisar(Laminado_Geral, Espessura):
-    
-    existing_shm = shared_memory.SharedMemory(name=Simulation_Name)
-    Simulation_Instance = np.ndarray((2,), dtype=np.int64, buffer=existing_shm.buf)
-    Simulation_Instance[0] += 1
-    
+    Simulation_Instance, shm_tmp = _obter_contadores()
+    try:
+        Simulation_Instance[0] += 1
+    finally:
+        if shm_tmp is not None:
+            shm_tmp.close()
+
     Espessura = Espessura*Espessura_Multipler
-    
+
     Laminado1, Laminado2, Laminado3 = np.split(2*Laminado_Geral, [Condicoes_Iniciais.Formato_1[0], Condicoes_Iniciais.Formato_1[0]*2])
     return Main.Simulacao(Laminado1, Laminado2, Laminado3, Espessura, Dados_Precomputados)
 
 def Minimo(Laminado_Geral, Espessura):
-    existing_shm = shared_memory.SharedMemory(name=Simulation_Name)
-    Simulation_Instance = np.ndarray((2,), dtype=np.int64, buffer=existing_shm.buf)
-    Simulation_Instance[1] += 1
-    
+    Simulation_Instance, shm_tmp = _obter_contadores()
+    try:
+        Simulation_Instance[1] += 1
+    finally:
+        if shm_tmp is not None:
+            shm_tmp.close()
+
     Espessura = Espessura*Espessura_Multipler
-    
+
     Laminado1, Laminado2, Laminado3 = np.split(2*Laminado_Geral, [Condicoes_Iniciais.Formato_1[0], Condicoes_Iniciais.Formato_1[0]*2])
     return Massa_E_Custo.Recalcular_Funcao_Minimo(Laminado1, Laminado2, Laminado3, Espessura)
 
@@ -174,33 +200,25 @@ def Flatten_List(Childs, Survivors):
     return [item for sublist in Survivors for item in sublist] 
 
 def Remove_Duplicates(Survivors):
-    
-    Last_Visited = None
-    
-    for i in range(len(Survivors)):
-        if np.all(Survivors[i][0] == Last_Visited):
-            Survivors[i] = False
-        else:
-            Last_Visited = Survivors[i][0]
-            
-    for _ in range(Survivors.count(False)):
-        Survivors.remove(False)
+    Vistos = set()
+    Unicos = []
+    for item in Survivors:
+        chave = (item[0].tobytes(), round(float(item[1]), 6))
+        if chave not in Vistos:
+            Vistos.add(chave)
+            Unicos.append(item)
+    Survivors[:] = Unicos
 
 
 def Algoritmo_Otimizacao(Laminado_Geral, Espessura, Number):
-    Text = "Results\\" + Text_ + str(Number) + ".txt"
-    with open(Text, "w") as Output_File:
+    os.makedirs("Results", exist_ok=True)
+    Text = os.path.join("Results", Text_ + str(Number) + ".txt")
+    with open(Text, "w", encoding="utf-8") as Output_File:
         Output_File.write("Simulation Algoritmo Evolucionario.")
         Output_File.write(f"Configuration: Generation_Birth = {Generation_Birth}\nMaximum_Population = {Maximum_Population}\n")
     
     Estagnacao,Population = [], []
     Generation = -1
-    
-    #Minimizar Camadas
-    # while not Analisar(Laminado_Geral, Espessura):
-    #     print(Laminado_Geral)
-    #     Laminado_Geral -= 1
-    # Laminado_Geral += 1
     
     #Select N
     N = N_INICIAL
@@ -214,22 +232,14 @@ def Algoritmo_Otimizacao(Laminado_Geral, Espessura, Number):
             elif Generation % 7 == 4:
                 Population = Baralhar_Sobreviventes(Population)
             elif Generation % 7 == 2:
-                with Pool(cpu_count()) as MultiCore:
-                    #Generate copies and apply a random decrese to each Parent.
-                    #Integrate N in Simulation
-                    
+                with Pool(cpu_count(), initializer=_init_worker, initargs=(Simulation_Name,)) as MultiCore:
                     Multi_Core_Input = [(a, N) for a in Population]
                     Childs = MultiCore.map(Create_Childs, Multi_Core_Input)
-                    #Flatten Lists beacuse of wierd artifacts on list mechanics.
                     Population = Flatten_List(Childs, Population)
             else:
-                with Pool(cpu_count()) as MultiCore:
-                    #Generate copies and apply a random decrese to each Parent.
-                    #Integrate N in Simulation
-                    
+                with Pool(cpu_count(), initializer=_init_worker, initargs=(Simulation_Name,)) as MultiCore:
                     Multi_Core_Input = [(a, N) for a in Population]
                     Childs = MultiCore.map(Create_Childs_Calibrated, Multi_Core_Input)
-                    #Flatten Lists beacuse of wierd artifacts on list mechanics.
                     Population = Flatten_List(Childs, Population)
                 
             #Sort by Minimizing Function and 
@@ -246,8 +256,9 @@ def Algoritmo_Otimizacao(Laminado_Geral, Espessura, Number):
     return Population
 
 def Algoritmo_Otim_Best(Best_Ones, Number):
-    Text = "Results\\" + Text_ + "Best" + str(Number) + ".txt"
-    with open(Text, "w") as Output_File:
+    os.makedirs("Results", exist_ok=True)
+    Text = os.path.join("Results", Text_ + "Best" + str(Number) + ".txt")
+    with open(Text, "w", encoding="utf-8") as Output_File:
         Output_File.write("Simulation Algoritmo Evolucionario. Best Selected")
         Output_File.write(f"Configuration: Generation_Birth = {Generation_Birth}\nMaximum_Population = {Maximum_Population}\n")
     
@@ -260,13 +271,9 @@ def Algoritmo_Otim_Best(Best_Ones, Number):
     with alive_bar(title = "Criando Espécies e Selecionando Melhores") as bar:
         while True:
             Generation += 1
-            with Pool(cpu_count()) as MultiCore:
-                #Generate copies and apply a random decrese to each Parent.
-                #Integrate N in Simulation
-                
+            with Pool(cpu_count(), initializer=_init_worker, initargs=(Simulation_Name,)) as MultiCore:
                 Multi_Core_Input = [(a, N) for a in Survivors]
                 Childs = MultiCore.map(Create_Childs, Multi_Core_Input)
-                #Flatten Lists beacuse of wierd artifacts on list mechanics.
                 Survivors = Flatten_List(Childs, Survivors)
                 
             #Sort by Minimizing Function and 
@@ -282,26 +289,21 @@ def Algoritmo_Otim_Best(Best_Ones, Number):
     return Survivors
             
 def Cruzamento(Servivor1, Servivor2):
-    M1, M2 = Servivor1[0], Servivor2[0] 
-    Cash_1 = Cash_2 = np.zeros(Servivor1.shape)
-    
     Probabilities = np.random.random(Servivor1.shape)
-    Cash_1[Probabilities >= Threshhold] = 1
-    Cash_1[Probabilities <  Threshhold] = 0
-    Cash_2[Probabilities >= Threshhold] = 0
-    Cash_2[Probabilities <  Threshhold] = 1
-    return (Cash_1*M1 + Cash_2*M2).astype(int)
+    return np.where(Probabilities >= Threshhold, Servivor1, Servivor2).astype(int)
 
 def Cruzar_Sobreviventes(Best_Survivors):
-    Tamanho,Childs = len(Best_Survivors), Best_Survivors.copy()
-    Tentativas,Quantidade_de_Filhos = 3, Tamanho*3
+    Tamanho, Childs = len(Best_Survivors), Best_Survivors.copy()
+    if Tamanho < 2:
+        return Childs
+    Tentativas, Quantidade_de_Filhos = 3, Tamanho*3
     with alive_bar(total = Quantidade_de_Filhos*Tentativas, title = "Cruzando Espécies") as bar:
         for _ in range(Quantidade_de_Filhos):
-            Mom, Dad = np.random.randint(0, Tamanho-1),np.random.randint(0, Tamanho-1)
+            Mom, Dad = np.random.randint(0, Tamanho), np.random.randint(0, Tamanho)
             for __ in range(Tentativas):
                 #Create Random Variations on 
-                Child_Laminado = Cruzamento(Best_Survivors[Mom][0],Best_Survivors[Dad][0]) 
-                #Cap to positive Vales
+                Child_Laminado = Cruzamento(Best_Survivors[Mom][0], Best_Survivors[Dad][0]) 
+                #Cap to positive Values
                 Child_Laminado[Child_Laminado < 0] = 0
                 
                 #Create Random Variation on Espessura
@@ -312,7 +314,6 @@ def Cruzar_Sobreviventes(Best_Survivors):
                 if not Analisar(Child_Laminado, Child_Espessura):
                     Childs.append((Child_Laminado, Child_Espessura, Minimo(Child_Laminado, Child_Espessura)))
                 bar()
-        # print(Childs)
     return Childs
     
 def Baralhar_Sobreviventes(Best_Survivors):
@@ -373,14 +374,13 @@ def Baralhar_Sobreviventes(Best_Survivors):
     return Childs
 
 def Detect_Last_Result():
+    os.makedirs("Results", exist_ok=True)
     i = 0
     while True:
-        try:
-            Text = "Results\\" + Text_ + str(i) + ".txt"
-            print(Text)
-            with open(Text, "r") as f:
-                i += 1
-        except FileNotFoundError:
+        Text = os.path.join("Results", Text_ + str(i) + ".txt")
+        if os.path.exists(Text):
+            i += 1
+        else:
             print(f"Files Detected: {i}")
             return i
 
@@ -389,24 +389,27 @@ Espessuras_Poss = [Espessura_Tensor_Inicial_P]
 
 if __name__ == "__main__":
     start = timer()
-    
-    Tentativas = 2
-    Results = []
-    Offset = Detect_Last_Result()
-    for i in range(len(Espessuras_Poss)):
-        i_ = i + Offset
-        temp = Algoritmo_Otimizacao(Laminado_Inicial, Espessuras_Poss[i] , i_)
-        Results.append(temp)
-    
-    Optimized = [item for sublist in Results for item in sublist]
-    for _ in range(Tentativas): 
-        Optimized = sorted(Optimized, key=lambda x: x[2])
-        Childs_Optimized = Cruzar_Sobreviventes(Optimized)
-        Optimized = Algoritmo_Otim_Best(Childs_Optimized,_)
-        
+    Simulation_Number = np.zeros((2,), dtype=np.int64)
+    shm = shared_memory.SharedMemory(create=True, size=Simulation_Number.nbytes)
+    Simulation_Name = shm.name
+    try:
+        np.ndarray((2,), dtype=np.int64, buffer=shm.buf)[:] = 0
+        Tentativas = 2
+        Results = []
+        Offset = Detect_Last_Result()
+        for i in range(len(Espessuras_Poss)):
+            i_ = i + Offset
+            temp = Algoritmo_Otimizacao(Laminado_Inicial, Espessuras_Poss[i], i_)
+            Results.append(temp)
+
+        Optimized = [item for sublist in Results for item in sublist]
+        for tentativa in range(Tentativas):
+            Optimized = sorted(Optimized, key=lambda x: x[2])
+            Childs_Optimized = Cruzar_Sobreviventes(Optimized)
+            Optimized = Algoritmo_Otim_Best(Childs_Optimized, tentativa)
+    finally:
+        shm.close()
+        shm.unlink()
+
     end = timer()
-    print(f"Time Elapsed: {round((end-start)*1000, 5)} ms")
-    
-    
-#Set Debug constant in Debug.py to False
-#Set Plotting constant in Configuration.py to False 
+    print(f"Time Elapsed: {round((end-start)*1000, 5)} ms") 

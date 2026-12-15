@@ -1,0 +1,7 @@
+numpy==2.5.4
+scipy==1.18.1
+numba==0.68.1
+matplotlib==3.11.2
+pymoo==0.6.2
+alive-progress==3.3.0
+tqdm==4.70.1

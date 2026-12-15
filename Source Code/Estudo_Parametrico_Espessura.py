@@ -1,4 +1,5 @@
 import Main
+import Debug
 import Materiais
 import Definicao_Laminado
 
@@ -12,6 +13,9 @@ from multiprocessing.managers import SharedMemoryManager
 from alive_progress import alive_bar
 
 from tqdm import tqdm
+
+Main.Plotting = False
+Debug.DEBUG = False
 
 
 Laminado_1_Limits = {"N_Min": 7, "N_Max": 10}
@@ -123,191 +127,145 @@ def laminado_simetrico_impar(combinacoes, i, j):
     return Combinacoes_Soma_N_Unica
 
 
-def Obter_Combinacoes():
-
-    # LAMINADO 1 E 2. Tem as mesmas possibilidades.
+def _gerar_combinacoes_laminado(limites, i_angulos, j_materiais, nome_laminado):
     Combinacoes_N_Par = None
-    Combinacoes_Laminado_1_2 = np.zeros((0, i_Angulos_Possiveis, j_Materiais_Possiveis))
-    for n in range(Laminado_1_Limits["N_Min"], Laminado_1_Limits["N_Max"]):
+    Combinacoes = np.zeros((0, i_angulos, j_materiais))
+    for n in range(limites["N_Min"], limites["N_Max"]):
         if n % 2 == 0:
-            Combinacoes_N_Par = laminado_simetrico(
-                int(n / 2), i_Angulos_Possiveis, j_Materiais_Possiveis
-            )
-
+            Combinacoes_N_Par = laminado_simetrico(int(n / 2), i_angulos, j_materiais)
             Size = len(Combinacoes_N_Par)
-            Combinacoes_Laminado_1_2 = np.append(
-                Combinacoes_Laminado_1_2, Combinacoes_N_Par, axis=0
-            )
+            Combinacoes = np.append(Combinacoes, Combinacoes_N_Par, axis=0)
             if Print_Possibilies:
-                print(f"Calculated N = {n}, Size = {Size}, Laminado : 1")
+                print(f"Calculated N = {n}, Size = {Size}, Laminado : {nome_laminado}")
         elif FAZER_IMPAR:
             if n == 1:
-                temp = laminado_simetrico(1, i_Angulos_Possiveis, j_Materiais_Possiveis)*0.5
+                temp = laminado_simetrico(1, i_angulos, j_materiais)*0.5
                 Combinacoes_N_Impar = temp.astype(int)
             else:
-                Combinacoes_N_Impar = laminado_simetrico_impar(Combinacoes_N_Par, i_Angulos_Possiveis, j_Materiais_Possiveis)
-                
-        
+                if Combinacoes_N_Par is None:
+                    Combinacoes_N_Par = laminado_simetrico(int((n - 1) / 2), i_angulos, j_materiais)
+                Combinacoes_N_Impar = laminado_simetrico_impar(Combinacoes_N_Par, i_angulos, j_materiais)
             Size = len(Combinacoes_N_Impar)
-            Combinacoes_Laminado_1_2 = np.append(
-                Combinacoes_Laminado_1_2, Combinacoes_N_Impar, axis=0
-            )
+            Combinacoes = np.append(Combinacoes, Combinacoes_N_Impar, axis=0)
             if Print_Possibilies:
-                print(f"Calculated N = {n}, Size = {Size}, Laminado : 1")
-        
+                print(f"Calculated N = {n}, Size = {Size}, Laminado : {nome_laminado}")
+    return Combinacoes
 
-    # Agora é necessario obter todas as combinacoes possiveis entre os dois laminados.
 
-    # LAMINADO 3
-    # Aqui os angulos possiveis é apenas 1. O a zero graus.
-    Combinacoes_Laminado_3 = np.zeros((0, 1, j_Materiais_Possiveis))
-    for n in range(Laminado_3_Limits["N_Min"], Laminado_3_Limits["N_Max"]):
+def Obter_Combinacoes():
+    Combinacoes_Laminado_1 = _gerar_combinacoes_laminado(Laminado_1_Limits, i_Angulos_Possiveis, j_Materiais_Possiveis, 1)
+    if Laminado_2_Limits == Laminado_1_Limits:
+        Combinacoes_Laminado_2 = Combinacoes_Laminado_1
+    else:
+        Combinacoes_Laminado_2 = _gerar_combinacoes_laminado(Laminado_2_Limits, i_Angulos_Possiveis, j_Materiais_Possiveis, 2)
+    Combinacoes_Laminado_3 = _gerar_combinacoes_laminado(Laminado_3_Limits, 1, j_Materiais_Possiveis, 3)
 
-        if n % 2 == 0:
-            Combinacoes_N_Par = laminado_simetrico(int(n / 2), 1, j_Materiais_Possiveis)
-
-            Size = len(Combinacoes_N_Par)
-            Combinacoes_Laminado_3 = np.append(
-                Combinacoes_Laminado_3, Combinacoes_N_Par, axis=0
-            )
-            if Print_Possibilies:
-                print(f"Calculated N = {n}, Size = {Size}, Laminado : 3")
-        elif FAZER_IMPAR:
-            if n == 1:
-                temp = laminado_simetrico(1, 1, j_Materiais_Possiveis)*0.5
-                Combinacoes_N_Impar = temp.astype(int)
-            else:
-                Combinacoes_N_Impar = laminado_simetrico_impar(
-                    Combinacoes_N_Par, 1, j_Materiais_Possiveis
-                )
-
-            Size = len(Combinacoes_N_Impar)
-            Combinacoes_Laminado_3 = np.append(
-                Combinacoes_Laminado_3, Combinacoes_N_Impar, axis=0
-            )
-            if Print_Possibilies:
-                print(f"Calculated N = {n}, Size = {Size}, Laminado : 3")
-    
     return (
-        Combinacoes_Laminado_1_2,
-        Combinacoes_Laminado_1_2,
+        Combinacoes_Laminado_1,
+        Combinacoes_Laminado_2,
         Combinacoes_Laminado_3,
     )
 
-    
-Laminado1_Lista, Laminado2_Lista, Laminado3_Lista = Obter_Combinacoes()
 
-Possibilities_Number = (
-    len(Laminado1_Lista)
-    * len(Laminado2_Lista)
-    * len(Laminado3_Lista)
-    * Espessura_B_Limits["divisions"]
-)
+Laminado3_Lista = None
 
-(
-    Massa_1,
-    Massa_2,
-    Massa_3,
-    Custo_1,
-    Custo_2,
-    Custo_3,
-) = Massa_E_Custo.Precalcular_Funcao_Minimo(Laminado1_Lista, Laminado2_Lista, Laminado3_Lista)
 
+def _init_worker(lam3):
+    global Laminado3_Lista
+    Main.Plotting = False
+    Debug.DEBUG = False
+    Laminado3_Lista = lam3
 
 
 def temp_f(bm):
-    
     Laminado_Lista_1 = np.array([
-    [0,0,0],
-    [2,0,0],
-    [4,0,0],
-    [0,0,0],
+        [0, 0, 0],
+        [2, 0, 0],
+        [4, 0, 0],
+        [0, 0, 0],
     ])
-    #2 Carbono Alta resistencia a 45 graus, 2 Fibra de carbono de alta res a -45 graus
     Laminado_Lista_2 = np.array([
-        [0,0,0],
-        [0,0,0],
-        [10,0,0],
-        [0,0,0],
+        [0, 0, 0],
+        [0, 0, 0],
+        [10, 0, 0],
+        [0, 0, 0],
     ])
-    
-    Espessura, Shared_Memory = bm
+
+    existing_shm = None
     if Multiprocessing:
+        Espessura, Shared_Memory = bm
         existing_shm = shared_memory.ShareableList(name=Shared_Memory)
         Min = existing_shm[0]
-        print(Min)
-        
+    else:
+        Espessura, Min = bm
+
     Sim_Started = 0
     Combinacao_Minimo = None
-    for Lam_3 in range(len(Laminado3_Lista)):
-        Funcao_Minimizacao = Massa_E_Custo.Recalcular_Funcao_Minimo(
-            Laminado_Lista_1,Laminado_Lista_2,Laminado3_Lista[Lam_3],Espessura)
+    try:
+        for Lam_3 in range(len(Laminado3_Lista)):
+            Funcao_Minimizacao = Massa_E_Custo.Recalcular_Funcao_Minimo(
+                Laminado_Lista_1, Laminado_Lista_2, Laminado3_Lista[Lam_3], Espessura
+            )
+            if Funcao_Minimizacao < Min:
+                Sim_Started += 1
+                Falha = Main.Simulacao(Laminado_Lista_1, Laminado_Lista_2, Laminado3_Lista[Lam_3], Espessura, Dados_Precomputados)
+                if not Falha:
+                    Min = Funcao_Minimizacao
+                    Combinacao_Minimo = (Laminado_Lista_1, Laminado_Lista_2, Laminado3_Lista[Lam_3], Espessura)
 
-
-        if Funcao_Minimizacao < Min:
-            Sim_Started += 1
-            Falha = Main.Simulacao(Laminado_Lista_1, Laminado_Lista_2, Laminado3_Lista[Lam_3], Espessura, Dados_Precomputados)
-            if Falha == 0:
-                Min = Funcao_Minimizacao
-                Combinacao_Minimo = (Laminado_Lista_1, Laminado_Lista_2, Laminado3_Lista[Lam_3], Espessura)
-        
-    if Multiprocessing:
-        if existing_shm[0] > float(Min):
+        if existing_shm is not None and float(Min) < existing_shm[0]:
             existing_shm[0] = float(Min)
-    return Min, Combinacao_Minimo, Sim_Started 
-                 
+    finally:
+        if existing_shm is not None:
+            existing_shm.shm.close()
+    return Min, Combinacao_Minimo, Sim_Started
+
 
 if __name__ == "__main__":
-    
-    Gap_Number =  Espessura_B_Limits["divisions"]
-    Total =len(Laminado3_Lista)
-    
-    Core_List_Arguments = []
-        
-    for Espessura in Espessuras_B_Possiveis:
-        Core_List_Arguments.append((Espessura))
-         
-    Results = []   
+    Laminado3_Lista = _gerar_combinacoes_laminado(Laminado_3_Limits, 1, j_Materiais_Possiveis, 3)
+
+    Gap_Number = Espessura_B_Limits["divisions"]
+    Total = len(Laminado3_Lista)
+    Min_Inicial = 22.0
+
+    Results = []
     if Multiprocessing:
         freeze_support()
         with SharedMemoryManager() as smm:
-            Minimo = smm.ShareableList([22])
+            Minimo = smm.ShareableList([Min_Inicial])
             Name = Minimo.shm.name
-            print(Name)
-            
-            Core_List_Arguments = []
-            for Espessura in Espessuras_B_Possiveis:
-                Core_List_Arguments.append((Espessura, Name))
-    
-    
-            with Pool(processes=cpu_count()) as Multi_Core_Process:
-                for result in tqdm(Multi_Core_Process.imap(func=temp_f, iterable=Core_List_Arguments),colour="blue",unit = " Simulacoes", dynamic_ncols = True,unit_scale = Total, total= Gap_Number, desc = "Estudo Paramétrico"):
+            Core_List_Arguments = [(Espessura, Name) for Espessura in Espessuras_B_Possiveis]
+
+            with Pool(processes=cpu_count(), initializer=_init_worker, initargs=(Laminado3_Lista,)) as Multi_Core_Process:
+                for result in tqdm(Multi_Core_Process.imap(func=temp_f, iterable=Core_List_Arguments), colour="blue", unit=" Simulacoes", dynamic_ncols=True, unit_scale=Total, total=Gap_Number, desc="Estudo Paramétrico"):
                     Results.append(result)
-            print(Results)
     else:
-        Results = []
-        with alive_bar(total = Total*Gap_Number) as bar:
-            for Core in Core_List_Arguments:
-                Results.append(temp_f(Core))
+        Min_Atual = Min_Inicial
+        with alive_bar(total=Total*Gap_Number) as bar:
+            for Espessura in Espessuras_B_Possiveis:
+                res = temp_f((Espessura, Min_Atual))
+                Results.append(res)
+                if res[0] < Min_Atual:
+                    Min_Atual = res[0]
                 bar(Total)
-             
-           
-    Best_Simulation = sorted(Results,key=lambda x: x[0])[0]
-    print(Best_Simulation)
-    Lam1_R,Lam2_R,Lam3_R, Espessura = Best_Simulation[1]
-    Sim_Started = sum([pair[2] for pair in Results])
-        
+
+    Best_Simulation = sorted(Results, key=lambda x: x[0])[0]
+    Sim_Started = sum(pair[2] for pair in Results)
+
     print("Estudo Paramétrico: Simulacao Completa.")
-    print(f"Mass/Cost Function: {Best_Simulation[0]}")
-    
-    print(f"Laminado 1: ")
-    print(Lam1_R)
-    print(f"Laminado 2: ")
-    print(Lam2_R)
-    print(f"Laminado 3: ")
-    print(Lam3_R)
-    print(f"Espessura B: {Espessura}")
-    
+    if Best_Simulation[1] is None:
+        print(f"Nenhuma combinacao admissivel encontrada abaixo de {Min_Inicial}.")
+    else:
+        Lam1_R, Lam2_R, Lam3_R, Espessura = Best_Simulation[1]
+        print(f"Mass/Cost Function: {Best_Simulation[0]}")
+        print("Laminado 1:")
+        print(Lam1_R)
+        print("Laminado 2:")
+        print(Lam2_R)
+        print("Laminado 3:")
+        print(Lam3_R)
+        print(f"Espessura B: {Espessura}")
+
     print(f"Ammount of Simulations Calculated: {Sim_Started} from {Total*Gap_Number} Combinations")
 
     

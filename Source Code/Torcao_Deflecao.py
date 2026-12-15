@@ -1,14 +1,26 @@
 import numpy as np
 from scipy import integrate
-from Configuration import NUMERO_DE_SECCOES
+
+def Integral_Acumulada(f, dx):
+    """Integral de f desde o primeiro ponto ate cada ponto. Em cada intervalo integra a parabola pelos 3 pontos vizinhos."""
+    Intervalos = np.empty(len(f)-1)
+    Intervalos[:-1] = dx/12*(5*f[:-2] + 8*f[1:-1] - f[2:])
+    Intervalos[-1] = dx/12*(-f[-3] + 8*f[-2] + 5*f[-1])
+    return np.concatenate(([0.0], np.cumsum(Intervalos)))
+
+def _Integrar(f, dx):
+    n = len(f)
+    if n >= 3 and ((n - 1) & (n - 2)) == 0:
+        return integrate.romb(f, dx=dx, show=False)
+    return integrate.simpson(f, dx=dx)
 
 def Deformacao_E_Torcao(Torcao, Deflecao, Paco_Z):
     Torcao, Deflecao = np.flip(np.array(Torcao)), np.flip(np.array(Deflecao))
-    Torcao_Ponta = integrate.romb(np.array(Torcao), dx = Paco_Z, show=False)
-    Deflecao_Ponta = integrate.romb(np.array(Deflecao), dx = Paco_Z, show=False)
-    Deflecao_Int_Temp = [integrate.simpson(Deflecao[0:i+1], dx = Paco_Z) for i in range(NUMERO_DE_SECCOES)]
-    Deflecao_Int_Metro = integrate.romb(np.array(Deflecao_Int_Temp), dx = Paco_Z, show=False) 
+    Torcao_Ponta = _Integrar(Torcao, Paco_Z)
+    Deflecao_Ponta = _Integrar(Deflecao, Paco_Z)
+    Deflecao_Int_Temp = Integral_Acumulada(Deflecao, Paco_Z)
+    Deflecao_Int_Metro = _Integrar(Deflecao_Int_Temp, Paco_Z)
     
-    Torcao_Ponta = np.rad2deg(np.arctan(Torcao_Ponta))
+    Torcao_Ponta = np.rad2deg(Torcao_Ponta)
     Deflecao_Ponta = np.rad2deg(np.arctan(Deflecao_Ponta))
     return Torcao_Ponta, Deflecao_Ponta, Deflecao_Int_Metro
